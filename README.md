@@ -9,6 +9,7 @@ Download e página do app: [mayaraandradeportfolio.com.br/downloads](https://may
 - **Mudar tela:** cada cena vira um botão. A cena no ar aparece marcada como *AO VIVO*. Atalhos: teclas `1` a `9`, `←` e `→`.
 - **Transmissão:** iniciar e encerrar a live, gravar.
 - **Microfone:** escolhe qual microfone o OBS usa (sem abrir o OBS), medidor em dB, ganho, mudo (tecla `M`).
+- **Efeitos sonoros (teclas `Q`–`P`, `0` para):** cada Fonte de mídia com arquivo de som (mp3, wav, ogg…) vira um botão que toca o som na live. Se o som não estiver na tela atual, o deck coloca ele lá.
 - **Conferir microfone:** mede o ruído de fundo e a sua voz, diz se está baixo, estourando ou com ruído e sugere o ajuste do noise gate.
 - **Kit anti‑ruído (tecla `N`):** cria no microfone a supressão de ruído (RNNoise), o noise gate, o compressor e o limitador.
 - **Reconectar sozinho** quando o OBS fecha ou cai.
