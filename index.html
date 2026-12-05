@@ -86,6 +86,12 @@
   .setup code{background:#fff;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
   .divider{height:1px;background:var(--line);margin:20px 0}
   ::-webkit-scrollbar{width:8px} ::-webkit-scrollbar-thumb{background:#dcdce2;border-radius:8px}
+  .overlay{position:fixed;inset:0;z-index:20;background:rgba(20,20,30,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px}
+  .overlay.open{display:flex}
+  .overlay section{width:min(440px,100%);max-height:calc(100vh - 32px);overflow:auto}
+  .qrbox{display:grid;place-items:center;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;margin:4px 0 14px}
+  .qrbox canvas{width:min(280px,70vw);height:auto;image-rendering:pixelated}
+  .warnbox{background:rgba(217,154,43,.12);color:#8a5a00;border-radius:12px;padding:10px 12px;font-size:12px;margin-top:12px}
 </style>
 </head>
 <body>
@@ -108,6 +114,7 @@
   <button id="btnFind" style="display:none" title="Procurar o PC com o OBS ou o Streamlabs na rede Wi‑Fi">Procurar PC</button>
   <input id="pass" type="password" placeholder="senha do WebSocket" style="width:170px">
   <button class="pri" id="btnConn">Conectar</button>
+  <button id="btnPhone" style="display:none" title="Mostrar um QR code para o app do celular conectar sozinho">Conectar celular</button>
   <label class="inline"><input type="checkbox" id="auto" checked> reconectar sozinho</label>
   <span class="hint" id="status">Desconectado</span>
 </header>
@@ -172,6 +179,24 @@
     <pre id="log"></pre>
   </section>
 </main>
+
+<div class="overlay" id="phoneDlg" role="dialog" aria-modal="true" aria-labelledby="phoneTitle">
+  <section>
+    <h2 id="phoneTitle">Conectar o celular <button class="nav" id="phoneClose" aria-label="Fechar">Fechar</button></h2>
+    <div class="qrbox"><canvas id="phoneQr" aria-label="QR code de conexão do Stream Deck"></canvas></div>
+    <ol style="margin:0;padding-left:20px;color:#3a3a3c">
+      <li>No celular, instale o app <b>Stream Deck</b> (Android).</li>
+      <li>Deixe o celular no mesmo Wi‑Fi deste PC.</li>
+      <li>No app, toque em <b>Ler QR code</b> e aponte para este código.</li>
+    </ol>
+    <div class="divider" style="margin:14px 0"></div>
+    <label class="inline" style="color:var(--txt)">IP deste PC na rede
+      <input id="lanIp" placeholder="o celular procura sozinho" style="flex:1;min-width:0">
+    </label>
+    <div class="hint" id="lanIpHint" style="margin-top:6px"></div>
+    <div class="warnbox">Este QR code leva a senha do <span id="phoneApp">OBS</span>. Não deixe ele aparecer na live.</div>
+  </section>
+</div>
 
 <script>
 /* ================= SHA-256 (fallback se crypto.subtle não existir) ================= */
@@ -371,7 +396,8 @@ function req(type,data={}){
   });
 }
 function setStatus(kind,txt){ $('dot').className='dot'+(kind==='on'?' on':kind==='wait'?' wait':''); $('status').textContent=txt;
-  $('btnConn').textContent=kind==='on'?'Reconectar':'Conectar'; }
+  $('btnConn').textContent=kind==='on'?'Reconectar':'Conectar';
+  $('btnPhone').style.display=!isPhone&&kind==='on'?'':'none'; if(kind!=='on') closePhoneDlg(); }
 
 /* ================= Carregar dados ================= */
 async function loadAll(){
@@ -588,6 +614,129 @@ async function micCheck(){
   log('Teste do microfone concluído.');
 }
 
+/* ================= Gerador de QR code (modo byte, correção M, versões 1–20) =================
+   Feito segundo a norma ISO/IEC 18004, no mesmo desenho do gerador de referência de Project Nayuki. */
+const QR=(()=>{
+  const ECC_LEN=[-1,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26];
+  const BLOCKS=[-1,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16];
+  const bit=(x,i)=>((x>>>i)&1)!==0;
+  const rawModules=v=>{ let r=(16*v+128)*v+64; if(v>=2){ const n=Math.floor(v/7)+2; r-=(25*n-10)*n-55; if(v>=7)r-=36; } return r; };
+  const dataCodewords=v=>Math.floor(rawModules(v)/8)-ECC_LEN[v]*BLOCKS[v];
+  const gfMul=(x,y)=>{ let z=0; for(let i=7;i>=0;i--){ z=(z<<1)^((z>>>7)*0x11d); z^=((y>>>i)&1)*x; } return z; };
+  const rsDivisor=deg=>{ const r=[]; for(let i=0;i<deg-1;i++)r.push(0); r.push(1); let root=1;
+    for(let i=0;i<deg;i++){ for(let j=0;j<r.length;j++){ r[j]=gfMul(r[j],root); if(j+1<r.length)r[j]^=r[j+1]; } root=gfMul(root,2); } return r; };
+  const rsRemainder=(data,div)=>{ const r=div.map(()=>0); for(const b of data){ const f=b^r.shift(); r.push(0); div.forEach((c,i)=>r[i]^=gfMul(c,f)); } return r; };
+  const alignPos=(v,size)=>{ if(v===1)return []; const n=Math.floor(v/7)+2; const step=Math.ceil((v*4+4)/(n*2-2))*2;
+    const r=[6]; for(let p=size-7;r.length<n;p-=step)r.splice(1,0,p); return r; };
+
+  function encode(text){
+    const bytes=[...new TextEncoder().encode(text)];
+    let v=1; for(;v<=20;v++){ const cc=v<10?8:16; if(4+cc+bytes.length*8<=dataCodewords(v)*8)break; }
+    if(v>20)throw new Error('texto grande demais para o QR code');
+    const size=v*4+17, cap=dataCodewords(v)*8, bits=[];
+    const put=(val,len)=>{ for(let i=len-1;i>=0;i--)bits.push((val>>>i)&1); };
+    put(4,4); put(bytes.length,v<10?8:16); bytes.forEach(b=>put(b,8));
+    put(0,Math.min(4,cap-bits.length)); put(0,(8-bits.length%8)%8);
+    for(let pad=0xec;bits.length<cap;pad^=0xec^0x11)put(pad,8);
+    const data=[]; for(let i=0;i<bits.length;i+=8){ let b=0; for(let j=0;j<8;j++)b=(b<<1)|bits[i+j]; data.push(b); }
+
+    // correção de erros e intercalação dos blocos
+    const nb=BLOCKS[v], el=ECC_LEN[v], raw=Math.floor(rawModules(v)/8), nShort=nb-raw%nb, shortLen=Math.floor(raw/nb), div=rsDivisor(el), blocks=[];
+    for(let i=0,k=0;i<nb;i++){ const dat=data.slice(k,k+shortLen-el+(i<nShort?0:1)); k+=dat.length;
+      const ecc=rsRemainder(dat,div); if(i<nShort)dat.push(0); blocks.push(dat.concat(ecc)); }
+    const cw=[]; for(let i=0;i<blocks[0].length;i++) blocks.forEach((b,j)=>{ if(i!==shortLen-el||j>=nShort)cw.push(b[i]); });
+
+    const m=[...Array(size)].map(()=>Array(size).fill(false)), fn=[...Array(size)].map(()=>Array(size).fill(false));
+    const set=(x,y,d)=>{ m[y][x]=d; fn[y][x]=true; };
+    const format=mask=>{ const d=(0<<3)|mask; let r=d; for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537); const b=((d<<10)|r)^0x5412;
+      for(let i=0;i<=5;i++)set(8,i,bit(b,i)); set(8,7,bit(b,6)); set(8,8,bit(b,7)); set(7,8,bit(b,8));
+      for(let i=9;i<15;i++)set(14-i,8,bit(b,i)); for(let i=0;i<8;i++)set(size-1-i,8,bit(b,i));
+      for(let i=8;i<15;i++)set(8,size-15+i,bit(b,i)); set(8,size-8,true); };
+    // padrões fixos
+    for(let i=0;i<size;i++){ set(6,i,i%2===0); set(i,6,i%2===0); }
+    for(const [cx,cy] of [[3,3],[size-4,3],[3,size-4]])
+      for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){ const d=Math.max(Math.abs(dx),Math.abs(dy)), x=cx+dx, y=cy+dy;
+        if(x>=0&&x<size&&y>=0&&y<size)set(x,y,d!==2&&d!==4); }
+    const ap=alignPos(v,size);
+    for(let i=0;i<ap.length;i++)for(let j=0;j<ap.length;j++){
+      if((i===0&&j===0)||(i===0&&j===ap.length-1)||(i===ap.length-1&&j===0))continue;
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(ap[i]+dx,ap[j]+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1); }
+    format(0);
+    if(v>=7){ let r=v; for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1f25); const b=(v<<12)|r;
+      for(let i=0;i<18;i++){ const d=bit(b,i), a=size-11+i%3, c=Math.floor(i/3); set(a,c,d); set(c,a,d); } }
+    // dados em zigue-zague
+    let i=0;
+    for(let right=size-1;right>=1;right-=2){ if(right===6)right=5;
+      for(let vert=0;vert<size;vert++)for(let j=0;j<2;j++){ const x=right-j, up=((right+1)&2)===0, y=up?size-1-vert:vert;
+        if(!fn[y][x]&&i<cw.length*8){ m[y][x]=bit(cw[i>>>3],7-(i&7)); i++; } } }
+    // máscara: escolhe a de menor penalidade
+    const inv=(mask,x,y)=>[(x+y)%2,y%2,x%3,(x+y)%3,(Math.floor(x/3)+Math.floor(y/2))%2,x*y%2+x*y%3,(x*y%2+x*y%3)%2,((x+y)%2+x*y%3)%2][mask]===0;
+    const apply=mask=>{ for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!fn[y][x]&&inv(mask,x,y))m[y][x]=!m[y][x]; };
+    const penalty=()=>{ let p=0, dark=0;
+      for(let a=0;a<size;a++){ let rr=1,rc=1;
+        for(let b=1;b<size;b++){ if(m[a][b]===m[a][b-1])rr++; else{ if(rr>=5)p+=rr-2; rr=1; } if(m[b][a]===m[b-1][a])rc++; else{ if(rc>=5)p+=rc-2; rc=1; } }
+        if(rr>=5)p+=rr-2; if(rc>=5)p+=rc-2; }
+      for(let y=0;y<size;y++)for(let x=0;x<size;x++){ if(m[y][x])dark++;
+        if(x<size-1&&y<size-1&&m[y][x]===m[y][x+1]&&m[y][x]===m[y+1][x]&&m[y][x]===m[y+1][x+1])p+=3; }
+      return p+Math.floor(Math.abs(dark*20-size*size*10)/(size*size))*10; };
+    let best=0, bestP=Infinity;
+    for(let k=0;k<8;k++){ apply(k); format(k); const p=penalty(); if(p<bestP){bestP=p;best=k;} apply(k); }
+    apply(best); format(best);
+    return {size,modules:m,version:v,mask:best};
+  }
+  function draw(canvas,text,scale=8){
+    const q=encode(text), border=4, n=q.size+border*2;
+    canvas.width=canvas.height=n*scale; const g=canvas.getContext('2d');
+    g.fillStyle='#fff'; g.fillRect(0,0,canvas.width,canvas.height); g.fillStyle='#000';
+    for(let y=0;y<q.size;y++)for(let x=0;x<q.size;x++)if(q.modules[y][x])g.fillRect((x+border)*scale,(y+border)*scale,scale,scale);
+    return q;
+  }
+  return {encode,draw};
+})();
+
+/* ================= Conectar o celular pelo QR code mostrado no PC =================
+   O QR é um link para a página de downloads; o app lê o que vem depois de "#streamdeck:".
+   Quem ainda não tem o app e lê com a câmera comum cai na página para baixar. */
+const DOWNLOADS='https://mayaraandradeportfolio.com.br/downloads/';
+const isPrivateIp=ip=>/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+function guessLanIp(){
+  return new Promise(res=>{
+    const ips=new Set(); let pc;
+    const done=()=>{ try{pc&&pc.close();}catch(e){} res([...ips]); };
+    try{
+      pc=new RTCPeerConnection({iceServers:[]}); pc.createDataChannel('ip');
+      pc.onicecandidate=e=>{ if(!e.candidate)return done(); const m=/(\d+\.\d+\.\d+\.\d+)/.exec(e.candidate.candidate); if(m&&isPrivateIp(m[1]))ips.add(m[1]); };
+      pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(done);
+      setTimeout(done,1500);
+    }catch(e){ done(); }
+  });
+}
+function phoneQrText(){
+  const p=new URLSearchParams({app:$('target').value,host:$('lanIp').value.trim(),port:$('port').value.trim()||(isSL()?'59650':'4455'),pass:$('pass').value});
+  return DOWNLOADS+'#streamdeck:'+p.toString();
+}
+function renderPhoneQr(){
+  const ip=$('lanIp').value.trim();
+  $('lanIpHint').textContent=!ip?'Sem IP, o app procura este PC na rede sozinho (leva alguns segundos).'
+    :isPrivateIp(ip)?'O celular vai conectar direto neste IP.':'Confira o IP: deve ser algo como 192.168.0.10 (no PC, ipconfig → Endereço IPv4).';
+  $('phoneApp').textContent=isSL()?'Streamlabs':'OBS';
+  try{ QR.draw($('phoneQr'),phoneQrText()); }catch(e){ log('QR code: '+e.message,'bad'); }
+}
+async function openPhoneDlg(){
+  if(!$('lanIp').value.trim()){
+    const h=$('host').value.trim();
+    if(isPrivateIp(h)) $('lanIp').value=h;
+    else{ const ips=await guessLanIp(); if(ips.length) $('lanIp').value=ips.sort((a,b)=>(/^192\.168\./.test(b)?1:0)-(/^192\.168\./.test(a)?1:0))[0]; }
+  }
+  renderPhoneQr(); $('phoneDlg').classList.add('open'); $('phoneClose').focus();
+}
+function closePhoneDlg(){ $('phoneDlg').classList.remove('open'); }
+$('btnPhone').onclick=openPhoneDlg;
+$('phoneClose').onclick=closePhoneDlg;
+$('phoneDlg').onclick=e=>{ if(e.target===$('phoneDlg'))closePhoneDlg(); };
+$('lanIp').oninput=renderPhoneQr;
+document.addEventListener('keydown',e=>{ if(e.key==='Escape')closePhoneDlg(); });
+
 /* ================= Ligações da interface ================= */
 $('btnConn').onclick=connect;
 $('auto').onchange=save;
@@ -687,6 +836,12 @@ if(hasBridge){ $('btnFind').style.display=''; $('btnFind').onclick=()=>findPC();
    Streamlabs: traz os endereços do PC, a porta e o token (Configurações → Controle remoto) */
 function parseConnQr(text){
   text=String(text||'').trim();
+  // QR mostrado pela versão de computador do Stream Deck (botão "Conectar celular")
+  const deck=/#streamdeck:(.*)$/.exec(text);
+  if(deck){
+    const p=new URLSearchParams(deck[1]), app=['obs','se','sl'].includes(p.get('app'))?p.get('app'):'obs', host=(p.get('host')||'').trim();
+    return {app,hosts:host?[host]:[],port:p.get('port')||(app==='sl'?'59650':'4455'),pass:p.get('pass')||''};
+  }
   const obs=/^obsws:\/\/([^:/?#\s]+)(?::(\d+))?(?:\/(.*))?$/i.exec(text);
   if(obs) return {app:'obs',hosts:[obs[1]],port:obs[2]||'4455',pass:obs[3]||''};
   let t=text;
@@ -716,10 +871,13 @@ window.onQrScan=(text,err)=>{
     return;
   }
   // SE.Live roda dentro do OBS: se já estava escolhido, continua
-  $('target').value=c.app==='sl'?'sl':($('target').value==='se'?'se':'obs');
+  $('target').value=c.app==='sl'?'sl':c.app==='se'?'se':($('target').value==='se'?'se':'obs');
   syncTarget();
-  $('host').value=c.hosts[0]; $('port').value=c.port; $('pass').value=c.pass;
-  state.fails=0; save(); setScanMsg('');
+  $('port').value=c.port; $('pass').value=c.pass; state.fails=0;
+  if(!c.hosts.length){ // o PC não sabia o próprio IP: o app procura na rede e conecta com a senha do QR
+    save(); log(`QR code lido (${appName()}). Procurando o PC na rede…`,'ok'); findPC(); return;
+  }
+  $('host').value=c.hosts[0]; save(); setScanMsg('');
   log(`QR code lido: ${c.hosts[0]}:${c.port} (${appName()}).`,'ok');
   connect();
 };
