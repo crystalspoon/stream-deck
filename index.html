@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stream Deck • OBS / StreamElements / Streamlabs</title>
+<style>
+  :root{
+    --bg:#f3f3f5; --panel:#ffffff; --panel2:#f6f6f8; --line:#ebebef; --chip:#f1f1f4;
+    --txt:#1c1c1e; --mut:#8e8e93; --acc:#1c1c1e; --ok:#34a86b; --warn:#d99a2b; --bad:#e0475b;
+    --shadow:0 1px 2px rgba(20,20,30,.04),0 10px 30px rgba(20,20,30,.06);
+    --radius:22px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;color:var(--txt);
+       background:radial-gradient(1200px 600px at 10% -10%,#ffffff 0,transparent 60%),radial-gradient(900px 500px at 110% 10%,#eef0f6 0,transparent 55%),var(--bg);
+       font:14px/1.45 "Segoe UI Variable Text","Segoe UI",-apple-system,"SF Pro Text",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  header{display:flex;align-items:center;gap:10px;padding:14px 18px;margin:14px 14px 0;border-radius:var(--radius);
+         background:rgba(255,255,255,.78);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
+         box-shadow:var(--shadow);border:1px solid rgba(255,255,255,.9);position:sticky;top:14px;z-index:5;flex-wrap:wrap}
+  header h1{font:600 17px/1 "Segoe UI Variable Display","Segoe UI",-apple-system,system-ui,sans-serif;margin:0 10px 0 2px;letter-spacing:-.2px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 4px rgba(224,71,91,.14)}
+  .dot.on{background:var(--ok);box-shadow:0 0 0 4px rgba(52,168,107,.16)}
+  .dot.wait{background:var(--warn);box-shadow:0 0 0 4px rgba(217,154,43,.16)}
+  input,select{background:var(--panel2);color:var(--txt);border:1px solid transparent;border-radius:12px;padding:9px 12px;font:inherit;transition:border-color .15s,background .15s}
+  input:focus,select:focus{outline:none;border-color:#d4d4da;background:#fff}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--txt);border-radius:12px;padding:9px 14px;transition:all .15s}
+  button:hover{background:var(--panel2)}
+  button:disabled{opacity:.5;cursor:default}
+  button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:500}
+  button.pri:hover{background:#333336}
+  main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(320px,1fr);gap:14px;padding:14px}
+  @media (max-width:820px){main{grid-template-columns:1fr}}
+  section{background:var(--panel);border:1px solid rgba(255,255,255,.9);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+  section h2{font:600 13px/1 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;color:var(--txt);margin:0 0 16px;display:flex;justify-content:space-between;align-items:center;letter-spacing:-.1px}
+  section h2 .hint{font-weight:400}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+  .key{position:relative;aspect-ratio:1.3;border-radius:18px;border:1px solid var(--line);background:#fbfbfc;
+       display:flex;flex-direction:column;justify-content:flex-end;padding:14px;text-align:left;font-weight:500;letter-spacing:-.1px;
+       transition:transform .08s,box-shadow .2s,background .2s,border-color .2s}
+  .key:hover{background:#fff;box-shadow:0 6px 18px rgba(20,20,30,.08);border-color:#e3e3e8}
+  .key:active{transform:scale(.975)}
+  .key small{position:absolute;top:14px;right:14px;color:var(--mut);font-weight:400;font-size:11px}
+  .key .ico{position:absolute;top:12px;left:12px;width:36px;height:36px;border-radius:12px;background:var(--chip);display:grid;place-items:center;color:var(--txt);transition:all .2s}
+  .key .ico svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .key.live{background:#1c1c1e;border-color:#1c1c1e;color:#fff;box-shadow:0 10px 26px rgba(20,20,30,.22)}
+  .key.live small{display:none}
+  .key.live .ico{background:rgba(255,255,255,.1);color:#fff}
+  .key.live::after{content:"AO VIVO";position:absolute;top:16px;right:14px;font-size:10px;font-weight:600;letter-spacing:.8px;color:#fff;padding-left:12px;
+       background:radial-gradient(circle at 3px 50%,var(--bad) 3px,transparent 3.5px)}
+  .key.on .ico{background:rgba(52,168,107,.12);color:var(--ok)}
+  .key.on small{color:var(--ok)}
+  .key.mute .ico{background:rgba(224,71,91,.12);color:var(--bad)}
+  .key.mute small{color:var(--bad)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .meter{height:10px;border-radius:99px;background:#eeeef1;position:relative;overflow:hidden}
+  .meter .fill{position:absolute;inset:0;border-radius:99px;clip-path:inset(0 100% 0 0 round 99px);
+       background:linear-gradient(90deg,#9ad9b6 0,#34a86b 55%,#e8b44f 78%,#e0475b 95%);transition:clip-path .06s linear}
+  .meter .peak{position:absolute;top:0;bottom:0;width:2px;background:#1c1c1e;left:0;opacity:.55}
+  .meter .gate{position:absolute;top:-2px;bottom:-2px;width:2px;background:#6b6bf0;display:none}
+  .scale{display:flex;justify-content:space-between;color:var(--mut);font-size:10px;margin-top:6px;font-variant-numeric:tabular-nums}
+  .filters{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  .filters .key{aspect-ratio:auto;min-height:104px}
+  .filters .key small{max-width:60%;text-align:right;line-height:1.25}
+  .report{margin-top:14px;background:var(--panel2);border-radius:16px;padding:14px 16px;display:none}
+  .report li{margin:5px 0}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)} .mut{color:var(--mut)}
+  .big{font:300 40px/1 "Segoe UI Variable Display","Segoe UI",-apple-system,system-ui,sans-serif;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+  .big.warn{color:var(--warn)} .big.bad{color:var(--bad)}
+  .pill{font-size:12px;padding:4px 10px;border-radius:99px;background:var(--panel2)}
+  #log{font:12px ui-monospace,"Cascadia Code",Consolas,monospace;color:var(--mut);max-height:120px;overflow:auto;margin:0;white-space:pre-wrap}
+  .full{grid-column:1/-1}
+  .hint{color:var(--mut);font-size:12px}
+  label.inline{display:flex;gap:8px;align-items:center;color:var(--mut);font-size:12px}
+  input[type=checkbox]{accent-color:var(--acc)}
+  input[type=range]{-webkit-appearance:none;appearance:none;height:4px;padding:0;border-radius:99px;background:#e6e6ea}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:1px solid #dcdce2;box-shadow:0 2px 6px rgba(0,0,0,.15);cursor:pointer}
+  button.nav{padding:6px 12px;font-size:12px;border-radius:99px}
+  .key.ghost{border-style:dashed;background:transparent;color:var(--mut);cursor:default}
+  .key.ghost:hover{box-shadow:none;background:transparent}
+  .key.ghost .ico{color:#b9b9c0}
+  .setup{grid-column:1/-1;background:var(--panel2);border-radius:16px;padding:16px 18px}
+  .setup b{display:block;margin-bottom:8px;font-weight:600}
+  .setup ol{margin:0;padding-left:20px;color:#3a3a3c}
+  .setup li{margin:4px 0}
+  .setup code{background:#fff;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
+  .divider{height:1px;background:var(--line);margin:20px 0}
+  ::-webkit-scrollbar{width:8px} ::-webkit-scrollbar-thumb{background:#dcdce2;border-radius:8px}
+</style>
+</head>
+<body>
+<div id="updBar" role="status" style="display:none;margin:14px 14px 0;padding:12px 16px;border-radius:18px;background:#7C4DFF;color:#fff;align-items:center;gap:12px;flex-wrap:wrap;box-shadow:0 10px 26px rgba(124,77,255,.28)">
+  <span style="flex:1;min-width:180px"><b id="updTitle">Nova versão disponível</b><br><small id="updNotes" style="opacity:.85"></small></span>
+  <button id="updGo" style="background:#fff;color:#4b2bbf;border:0;font-weight:600">Atualizar</button>
+  <button id="updLater" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5)">Depois</button>
+</div>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>Stream Deck</h1>
+  <select id="target" title="Programa de transmissão">
+    <option value="obs">OBS Studio</option>
+    <option value="se">StreamElements (SE.Live)</option>
+    <option value="sl">Streamlabs Desktop</option>
+  </select>
+  <input id="host" placeholder="host" value="localhost" style="width:120px" title="Endereço do OBS">
+  <input id="port" placeholder="porta" value="4455" style="width:70px" title="Porta do WebSocket">
+  <button id="btnFind" style="display:none" title="Procurar o PC com o OBS ou o Streamlabs na rede Wi‑Fi">Procurar PC</button>
+  <input id="pass" type="password" placeholder="senha do WebSocket" style="width:170px">
+  <button class="pri" id="btnConn">Conectar</button>
+  <label class="inline"><input type="checkbox" id="auto" checked> reconectar sozinho</label>
+  <span class="hint" id="status">Desconectado</span>
+</header>
+
+<main>
+  <!-- CENAS -->
+  <section>
+    <h2>Mudar tela
+      <span class="row" style="gap:6px">
+        <span class="hint" style="margin-right:6px">teclas 1–9 ou ← →</span>
+        <button class="nav" id="btnPrev" title="Tela anterior (←)">‹ Anterior</button>
+        <button class="nav" id="btnNext" title="Próxima tela (→)">Próxima ›</button>
+      </span>
+    </h2>
+    <div class="grid" id="scenes"></div>
+
+    <div class="divider"></div>
+    <h2>Transmissão</h2>
+    <div class="grid">
+      <button class="key off" id="kStream"><small>Live</small><span class="ico" data-i="live"></span><span>Iniciar live</span></button>
+      <button class="key off" id="kRec"><small>Gravação</small><span class="ico" data-i="rec"></span><span>Gravar</span></button>
+      <button class="key off" id="kMute"><small>Tecla M</small><span class="ico" data-i="mic"></span><span>Microfone</span></button>
+      <button class="key off" id="kNoise"><small>Tecla N</small><span class="ico" data-i="noise"></span><span>Remover ruído</span></button>
+    </div>
+  </section>
+
+  <!-- MICROFONE -->
+  <section>
+    <h2>Microfone <span class="pill" id="micState">—</span></h2>
+    <div class="row">
+      <select id="mic" style="flex:1;min-width:0"></select>
+      <button id="btnRefresh" title="Recarregar lista">↻</button>
+    </div>
+
+    <div style="margin-top:22px" class="row">
+      <div class="big" id="db">-∞ dB</div>
+    </div>
+    <div class="meter" style="margin-top:14px"><div class="fill" id="fill"></div><div class="gate" id="gateMark" title="Limite do noise gate"></div><div class="peak" id="peak"></div></div>
+    <div class="scale"><span>-60</span><span>-48</span><span>-36</span><span>-24</span><span>-12</span><span>0 dB</span></div>
+
+    <div class="row" style="margin-top:18px">
+      <label class="inline" style="flex:1">Ganho
+        <input type="range" id="vol" min="-30" max="20" step="0.5" value="0" style="flex:1">
+        <span id="volTxt" style="width:52px;text-align:right">0 dB</span>
+      </label>
+    </div>
+
+    <div class="row" style="margin-top:18px">
+      <button class="pri" id="btnCheck" style="flex:1">Conferir microfone</button>
+      <button id="btnKit" style="flex:1">Aplicar kit anti‑ruído</button>
+    </div>
+
+    <div class="report" id="report"></div>
+
+    <div class="divider"></div>
+    <h2>Filtros no microfone</h2>
+    <div class="filters" id="filters"></div>
+  </section>
+
+  <section class="full">
+    <h2>Registro</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+/* ================= SHA-256 (fallback se crypto.subtle não existir) ================= */
+function sha256Fallback(bytes){
+  const ror=(x,n)=>(x>>>n)|(x<<(32-n)); const frac=x=>((x-Math.floor(x))*0x100000000)>>>0;
+  const K=[],H=[]; for(let c=2,n=0;n<64;c++){let p=true;for(let d=2;d*d<=c;d++)if(c%d===0){p=false;break}
+    if(p){if(n<8)H[n]=frac(Math.pow(c,1/2));K[n++]=frac(Math.pow(c,1/3));}}
+  const l=bytes.length, len=(((l+9)+63)>>6)<<6, m=new Uint8Array(len); m.set(bytes); m[l]=0x80;
+  const dv=new DataView(m.buffer); dv.setUint32(len-4,(l*8)>>>0); dv.setUint32(len-8,Math.floor(l*8/0x100000000));
+  const W=new Uint32Array(64);
+  for(let i=0;i<len;i+=64){
+    for(let t=0;t<16;t++)W[t]=dv.getUint32(i+t*4);
+    for(let t=16;t<64;t++){const x=W[t-15],y=W[t-2];W[t]=(W[t-16]+(ror(x,7)^ror(x,18)^(x>>>3))+W[t-7]+(ror(y,17)^ror(y,19)^(y>>>10)))|0;}
+    let[a,b,c,d,e,f,g,h]=H;
+    for(let t=0;t<64;t++){const t1=(h+(ror(e,6)^ror(e,11)^ror(e,25))+((e&f)^(~e&g))+K[t]+W[t])|0;
+      const t2=((ror(a,2)^ror(a,13)^ror(a,22))+((a&b)^(a&c)^(b&c)))|0; h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;}
+    H[0]=(H[0]+a)>>>0;H[1]=(H[1]+b)>>>0;H[2]=(H[2]+c)>>>0;H[3]=(H[3]+d)>>>0;H[4]=(H[4]+e)>>>0;H[5]=(H[5]+f)>>>0;H[6]=(H[6]+g)>>>0;H[7]=(H[7]+h)>>>0;
+  }
+  const out=new Uint8Array(32),o=new DataView(out.buffer); H.forEach((v,i)=>o.setUint32(i*4,v>>>0)); return out;
+}
+async function sha256b64(str){
+  const data=new TextEncoder().encode(str); let buf;
+  try{ buf=new Uint8Array(await crypto.subtle.digest('SHA-256',data)); }catch(e){ buf=sha256Fallback(data); }
+  let s=''; buf.forEach(b=>s+=String.fromCharCode(b)); return btoa(s);
+}
+
+/* ================= Utilidades ================= */
+const $=id=>document.getElementById(id);
+const I={ scene:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4-2.5z"/></svg>', live:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>', rec:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg>', mic:'<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>', micOff:'<svg viewBox="0 0 24 24"><path d="M15 9.5V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.9 2.3M5.5 11a6.5 6.5 0 0 0 10.6 5M18.5 11a6.4 6.4 0 0 1-.5 2.5M12 17.5V21M4 4l16 16"/></svg>', noise:'<svg viewBox="0 0 24 24"><path d="M3 12h2l2-5 3 10 3-8 2 6 2-3h4"/></svg>', gate:'<svg viewBox="0 0 24 24"><path d="M4 20V8M20 20V8M4 8l8-4 8 4M9 20v-6h6v6"/></svg>', comp:'<svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg>', limit:'<svg viewBox="0 0 24 24"><path d="M3 6h18" stroke-dasharray="2 2.5"/><path d="M3 18c3 0 3-9 6-9s3 9 6 9 3-6 6-6"/></svg>'};document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=I[e.dataset.i]);
+const log=(msg,cls='')=>{const t=new Date().toLocaleTimeString();$('log').innerHTML=`<span class="${cls}">[${t}] ${msg}</span>\n`+$('log').innerHTML;};
+const toDb=m=>m>0?20*Math.log10(m):-Infinity;
+const dbPct=db=>Math.max(0,Math.min(100,(db+60)/60*100));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS='streamdeck.obs.v1';
+let saved={}; try{ saved=JSON.parse(localStorage.getItem(LS)||'{}'); }catch(e){}
+/* no celular o OBS/Streamlabs está em outro aparelho (o PC): pede o IP em vez de "localhost" */
+const isPhone=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+const hasBridge=!!window.DeckBridge; // só existe dentro do app Android
+if(isPhone){ $('host').value=''; $('host').placeholder='IP do PC (ex.: 192.168.0.10)'; $('host').style.width='190px'; }
+if(saved.host)$('host').value=saved.host; if(saved.port)$('port').value=saved.port;
+if(saved.pass)$('pass').value=saved.pass; if(saved.auto===false)$('auto').checked=false;
+if(saved.target)$('target').value=saved.target;
+const save=()=>{ try{ localStorage.setItem(LS,JSON.stringify({host:$('host').value,port:$('port').value,pass:$('pass').value,auto:$('auto').checked,mic:state.mic,target:$('target').value})); }catch(e){} };
+const appName=()=>({se:'StreamElements',sl:'Streamlabs'})[$('target').value]||'OBS';
+const isSL=()=>$('target').value==='sl';
+
+/* ================= Estado ================= */
+const state={ws:null,ok:false,reqId:0,pending:new Map(),scenes:[],current:'',mic:saved.mic||'',muted:false,filters:[],
+  streaming:false,recording:false,level:-Infinity,peakHold:-Infinity,peakT:0,test:null,retry:null,
+  mode:'obs',sl:{byName:{},scenes:[]},poll:null};
+
+const AUDIO_KINDS=['wasapi_input_capture','wasapi_output_capture','wasapi_process_output_capture','coreaudio_input_capture',
+  'pulse_input_capture','alsa_input_capture','jack_input_client','dshow_input'];
+
+/* Filtros que o kit anti-ruído cria (ordem importa: supressão → gate → compressor → limitador) */
+const FILTERS=[
+  {kind:'noise_suppress_filter_v2',name:'Deck • Remover ruído',ico:'noise',label:'Supressão de ruído (RNNoise)',
+   settings:{method:'rnnoise',suppress_level:-30}},
+  {kind:'noise_gate_filter',name:'Deck • Noise Gate',ico:'gate',label:'Noise Gate',
+   settings:{open_threshold:-26,close_threshold:-32,attack_time:25,hold_time:200,release_time:150}},
+  {kind:'compressor_filter',name:'Deck • Compressor',ico:'comp',label:'Compressor',
+   settings:{ratio:4,threshold:-18,attack_time:6,release_time:60,output_gain:0}},
+  {kind:'limiter_filter',name:'Deck • Limitador',ico:'limit',label:'Limitador (anti-estouro)',
+   settings:{threshold:-3,release_time:60}},
+];
+
+/* ================= WebSocket (obs-websocket v5) ================= */
+function connect(){
+  clearTimeout(state.retry); clearInterval(state.poll);
+  if(state.ws){try{state.ws.onclose=null;state.ws.close();}catch(e){}}
+  save();
+  if(isPhone&&!$('host').value.trim()){ setStatus('off','Digite o IP do PC'); $('host').focus(); log('No celular, coloque o IP do PC no campo do topo.','warn'); return; }
+  state.mode=isSL()?'sl':'obs';
+  if(state.mode==='sl') return connectSL();
+  const url=`ws://${$('host').value.trim()||'localhost'}:${$('port').value.trim()||'4455'}`;
+  setStatus('wait','Conectando em '+url+'…');
+  let ws; try{ ws=new WebSocket(url); }catch(e){ setStatus('off','URL inválida'); return; }
+  state.ws=ws;
+  ws.onmessage=async ev=>{
+    const msg=JSON.parse(ev.data);
+    if(msg.op===0){ // Hello
+      const d={rpcVersion:1,eventSubscriptions:2047|65536}; // todos os eventos + medidores de volume
+      if(msg.d.authentication){
+        const {challenge,salt}=msg.d.authentication;
+        d.authentication=await sha256b64(await sha256b64($('pass').value+salt)+challenge);
+      }
+      ws.send(JSON.stringify({op:1,d}));
+    }else if(msg.op===2){ state.ok=true; state.fails=0; setStatus('on','Conectado ao OBS '+(msg.d.negotiatedRpcVersion?'(WebSocket v5)':'')); log('Conectado.','ok'); loadAll(); }
+    else if(msg.op===7){ const p=state.pending.get(msg.d.requestId); if(p){state.pending.delete(msg.d.requestId);
+        msg.d.requestStatus.result?p.res(msg.d.responseData||{}):p.rej(new Error(msg.d.requestStatus.comment||('código '+msg.d.requestStatus.code)));} }
+    else if(msg.op===5) onEvent(msg.d.eventType,msg.d.eventData||{});
+  };
+  ws.onclose=ev=>{
+    state.ok=false; state.pending.forEach(p=>p.rej(new Error('desconectado'))); state.pending.clear();
+    const why=ev.code===4009?'Senha incorreta':ev.code===1006?appName()+' não encontrado (WebSocket ligado?)':'Desconectado ('+ev.code+')';
+    setStatus('off',why); log(why,'bad'); renderScenes();
+    if($('auto').checked && ev.code!==4009 && !onConnFail()) state.retry=setTimeout(connect,3000);
+  };
+}
+/* ================= Streamlabs Desktop (API de controle remoto, JSON-RPC via SockJS) ================= */
+function connectSL(){
+  const url=`ws://${$('host').value.trim()||'127.0.0.1'}:${$('port').value.trim()||'59650'}/api/websocket`;
+  setStatus('wait','Conectando ao Streamlabs…');
+  let ws; try{ ws=new WebSocket(url); }catch(e){ setStatus('off','URL inválida'); return; }
+  state.ws=ws; let authFail=false;
+  ws.onopen=async()=>{
+    try{
+      await slCall('TcpServerService','auth',$('pass').value.trim());
+    }catch(e){ authFail=true; setStatus('off','Token do Streamlabs incorreto'); log('Token incorreto: '+e.message,'bad'); ws.close(); return; }
+    state.ok=true; state.fails=0; setStatus('on','Conectado ao Streamlabs Desktop'); log('Conectado ao Streamlabs.','ok');
+    for(const [r,m] of [['ScenesService','sceneSwitched'],['ScenesService','sceneAdded'],['ScenesService','sceneRemoved'],
+                        ['StreamingService','streamingStatusChange'],['StreamingService','recordingStatusChange']])
+      slCall(r,m).catch(()=>{});
+    await loadAll();
+    $('db').textContent='—'; $('db').className='big mut';
+    state.poll=setInterval(()=>{ if(state.ok&&state.mic&&!document.hidden) loadMicDetails(); },4000);
+  };
+  ws.onmessage=ev=>{
+    const msg=JSON.parse(ev.data);
+    if(msg.result&&msg.result._type==='EVENT') return slEvent(msg.result);
+    const p=state.pending.get(msg.id); if(!p)return; state.pending.delete(msg.id);
+    msg.error?p.rej(new Error(msg.error.message||'erro')):p.res(msg.result);
+  };
+  ws.onclose=ev=>{
+    state.ok=false; clearInterval(state.poll); state.pending.forEach(p=>p.rej(new Error('desconectado'))); state.pending.clear();
+    if(!authFail){ const why='Streamlabs não encontrado (aberto? controle remoto ligado?)'; setStatus('off',why); log(why,'bad'); }
+    renderScenes();
+    if($('auto').checked && !authFail && !onConnFail()) state.retry=setTimeout(connect,3000);
+  };
+}
+function slCall(resource,method,...args){
+  return new Promise((res,rej)=>{
+    if(!state.ws||state.ws.readyState!==1)return rej(new Error('não conectado'));
+    const id=++state.reqId; state.pending.set(id,{res,rej});
+    state.ws.send(JSON.stringify({jsonrpc:'2.0',id,method,params:{resource,args}}));
+  });
+}
+function slEvent(r){
+  const rid=r.resourceId||'', d=r.data;
+  if(rid.endsWith('sceneSwitched')){ state.current=d&&d.name||state.current; renderScenes(); }
+  else if(rid.endsWith('sceneAdded')||rid.endsWith('sceneRemoved')) loadScenes().catch(()=>{});
+  else if(rid.endsWith('streamingStatusChange')){ state.streaming=d!=='offline'; renderOutputs(); }
+  else if(rid.endsWith('recordingStatusChange')){ state.recording=d!=='offline'; renderOutputs(); }
+}
+/* traduz os pedidos no formato do OBS para a API do Streamlabs */
+async function slReq(type,d){
+  const src=n=>{ const s=state.sl.byName[n]; if(!s)throw new Error('fonte não encontrada: '+n); return s; };
+  const audio=async n=>{ const s=src(n); const a=await slCall('AudioService','getSource',s.sourceId);
+    return {a, res:(a&&a.resourceId)||`AudioSource["${s.sourceId}"]`, id:s.sourceId}; };
+  switch(type){
+    case 'GetSceneList':{
+      const sc=await slCall('ScenesService','getScenes'); let act='';
+      try{ act=await slCall('ScenesService','activeSceneId'); }catch(e){ try{ act=(await slCall('ScenesService','activeScene')).id; }catch(_){} }
+      state.sl.scenes=sc;
+      return {scenes:sc.map((s,i)=>({sceneName:s.name,sceneIndex:sc.length-1-i})),currentProgramSceneName:(sc.find(s=>s.id===act)||{}).name||''};
+    }
+    case 'SetCurrentProgramScene':{
+      const s=state.sl.scenes.find(s=>s.name===d.sceneName); if(!s)throw new Error('cena não encontrada');
+      await slCall('ScenesService','makeSceneActive',s.id); state.current=s.name; renderScenes(); return {};
+    }
+    case 'GetInputList':{
+      const all=await slCall('SourcesService','getSources'); let aud=[];
+      try{ aud=await slCall('AudioService','getSources'); }catch(e){}
+      const ids=new Set((aud||[]).map(a=>a.sourceId)); state.sl.byName={}; const inputs=[];
+      for(const s of all){ if(ids.size?!ids.has(s.sourceId):!s.audio) continue;
+        state.sl.byName[s.name]={sourceId:s.sourceId}; inputs.push({inputName:s.name,inputKind:s.type}); }
+      return {inputs};
+    }
+    case 'GetSpecialInputs': return {};
+    case 'GetInputMute': return {inputMuted:!!(await audio(d.inputName)).a.muted};
+    case 'GetInputVolume':{ const {a}=await audio(d.inputName); return {inputVolumeDb:a&&a.fader&&isFinite(a.fader.db)?a.fader.db:0}; }
+    case 'SetInputMute':{ const {res}=await audio(d.inputName); await slCall(res,'setMuted',d.inputMuted); return {}; }
+    case 'ToggleInputMute':{ const {a,res}=await audio(d.inputName); await slCall(res,'setMuted',!a.muted); return {inputMuted:!a.muted}; }
+    case 'SetInputVolume':{ const {res}=await audio(d.inputName); await slCall(res,'setMul',Math.min(1,Math.pow(10,d.inputVolumeDb/20))); return {}; }
+    case 'GetSourceFilterList':{
+      const f=await slCall('SourceFiltersService','getFilters',src(d.sourceName).sourceId)||[];
+      return {filters:f.map(x=>({filterName:x.name,filterKind:x.type,filterEnabled:x.visible!==false,filterSettings:x.settings||{}}))};
+    }
+    case 'CreateSourceFilter': await slCall('SourceFiltersService','add',src(d.sourceName).sourceId,d.filterKind,d.filterName,d.filterSettings); return {};
+    case 'SetSourceFilterEnabled': await slCall('SourceFiltersService','setVisibility',src(d.sourceName).sourceId,d.filterName,d.filterEnabled); return {};
+    case 'SetSourceFilterSettings': await slCall('SourceFiltersService','setSettings',src(d.sourceName).sourceId,d.filterName,d.filterSettings); return {};
+    case 'GetStreamStatus': return {outputActive:(await slCall('StreamingService','getModel')).streamingStatus!=='offline'};
+    case 'GetRecordStatus': return {outputActive:(await slCall('StreamingService','getModel')).recordingStatus!=='offline'};
+    case 'ToggleStream': await slCall('StreamingService','toggleStreaming'); return {};
+    case 'ToggleRecord': await slCall('StreamingService','toggleRecording'); return {};
+  }
+  throw new Error('não disponível no Streamlabs');
+}
+
+function req(type,data={}){
+  if(state.mode==='sl') return state.ok?slReq(type,data):Promise.reject(new Error('não conectado'));
+  return new Promise((res,rej)=>{
+    if(!state.ok)return rej(new Error('não conectado'));
+    const id='r'+(++state.reqId); state.pending.set(id,{res,rej});
+    state.ws.send(JSON.stringify({op:6,d:{requestType:type,requestId:id,requestData:data}}));
+  });
+}
+function setStatus(kind,txt){ $('dot').className='dot'+(kind==='on'?' on':kind==='wait'?' wait':''); $('status').textContent=txt;
+  $('btnConn').textContent=kind==='on'?'Reconectar':'Conectar'; }
+
+/* ================= Carregar dados ================= */
+async function loadAll(){
+  try{ await Promise.all([loadScenes(),loadMics(),loadOutputs()]); }catch(e){ log('Erro ao carregar: '+e.message,'bad'); }
+}
+async function loadScenes(){
+  const r=await req('GetSceneList');
+  state.scenes=r.scenes.slice().sort((a,b)=>b.sceneIndex-a.sceneIndex).map(s=>s.sceneName);
+  state.current=r.currentProgramSceneName; renderScenes();
+}
+async function loadMics(){
+  const r=await req('GetInputList');
+  const audio=r.inputs.filter(i=>AUDIO_KINDS.includes(i.unversionedInputKind||i.inputKind));
+  let special={}; try{ special=await req('GetSpecialInputs'); }catch(e){}
+  const list=audio.length?audio:r.inputs;
+  $('mic').innerHTML=list.map(i=>`<option value="${esc(i.inputName)}">${esc(i.inputName)}${(i.inputKind||'').includes('output')?' (áudio do PC)':''}</option>`).join('');
+  if(!list.find(i=>i.inputName===state.mic)) state.mic=special.mic1||(audio.find(i=>(i.inputKind||'').includes('input'))||list[0]||{}).inputName||'';
+  $('mic').value=state.mic; save(); await loadMicDetails();
+}
+async function loadMicDetails(){
+  if(!state.mic){ $('micState').textContent='Nenhuma fonte de áudio encontrada'; return; }
+  try{
+    const [m,v,f]=await Promise.all([req('GetInputMute',{inputName:state.mic}),req('GetInputVolume',{inputName:state.mic}),req('GetSourceFilterList',{sourceName:state.mic})]);
+    state.muted=m.inputMuted; state.filters=f.filters;
+    $('vol').value=Math.max(-30,Math.min(20,Math.round(v.inputVolumeDb*2)/2)); $('volTxt').textContent=$('vol').value+' dB';
+    renderMic(); renderFilters();
+  }catch(e){ log('Microfone: '+e.message,'bad'); }
+}
+async function loadOutputs(){
+  try{ state.streaming=(await req('GetStreamStatus')).outputActive; }catch(e){}
+  try{ state.recording=(await req('GetRecordStatus')).outputActive; }catch(e){}
+  renderOutputs();
+}
+
+/* ================= Eventos do OBS ================= */
+function onEvent(type,d){
+  switch(type){
+    case 'CurrentProgramSceneChanged': state.current=d.sceneName; renderScenes(); break;
+    case 'SceneListChanged': case 'SceneCreated': case 'SceneRemoved': case 'SceneNameChanged': loadScenes().catch(()=>{}); break;
+    case 'InputCreated': case 'InputRemoved': case 'InputNameChanged': loadMics().catch(()=>{}); break;
+    case 'InputMuteStateChanged': if(d.inputName===state.mic){state.muted=d.inputMuted;renderMic();} break;
+    case 'InputVolumeChanged': if(d.inputName===state.mic){$('vol').value=Math.round(d.inputVolumeDb*2)/2;$('volTxt').textContent=$('vol').value+' dB';} break;
+    case 'SourceFilterEnableStateChanged': case 'SourceFilterCreated': case 'SourceFilterRemoved': case 'SourceFilterSettingsChanged': case 'SourceFilterNameChanged':
+      if((d.sourceName)===state.mic) loadMicDetails(); break;
+    case 'StreamStateChanged': state.streaming=d.outputActive; renderOutputs(); break;
+    case 'RecordStateChanged': state.recording=d.outputActive; renderOutputs(); break;
+    case 'InputVolumeMeters': onMeters(d.inputs); break;
+    case 'ExitStarted': log('OBS está fechando.','warn'); break;
+  }
+}
+function onMeters(inputs){
+  const it=inputs.find(i=>i.inputName===state.mic); if(!it)return;
+  let rms=-Infinity,pk=-Infinity;
+  for(const ch of it.inputLevelsMul){ rms=Math.max(rms,toDb(ch[0])); pk=Math.max(pk,toDb(ch[1])); }
+  state.level=pk; const now=performance.now();
+  if(pk>state.peakHold||now-state.peakT>1500){state.peakHold=pk;state.peakT=now;}
+  $('fill').style.clipPath='inset(0 '+(100-dbPct(pk))+'% 0 0 round 99px)'; $('peak').style.left=dbPct(state.peakHold)+'%';
+  $('db').textContent=(isFinite(pk)?pk.toFixed(1):'-∞')+' dB';
+  $('db').className='big '+(pk>-3?'bad':pk>-12?'warn':'');
+  if(state.test) state.test.samples.push({rms,pk});
+}
+
+/* ================= Render ================= */
+function renderScenes(){
+  if(!state.ok){
+    const se=$('target').value==='se', sl=isSL();
+    const steps=sl
+      ? `<li>Abra o <b style="display:inline">Streamlabs Desktop</b>.</li>
+         <li>Vá em <code>Configurações → Controle remoto</code> e clique no código QR para <i>Mostrar detalhes</i>.</li>
+         <li>Copie o <b style="display:inline">Token da API</b> e cole no topo daqui (porta <code>59650</code>).</li>
+         <li>Clique em <b style="display:inline">Conectar</b>. Cada cena do Streamlabs vira um botão aqui.</li>`
+      : se
+      ? `<li>Abra o <b style="display:inline">OBS com o SE.Live</b> (o StreamElements roda dentro do OBS).</li>
+         <li>No OBS: <code>Ferramentas → Configurações do servidor WebSocket</code> → marque <i>Ativar servidor WebSocket</i>.</li>
+         <li>Clique em <i>Mostrar informações de conexão</i>, copie a <b style="display:inline">senha</b> e cole no topo daqui.</li>
+         <li>Clique em <b style="display:inline">Conectar</b>. Suas cenas do SE.Live aparecem aqui como botões.</li>`
+      : `<li>No OBS Studio: <code>Ferramentas → Configurações do servidor WebSocket</code>.</li>
+         <li>Marque <i>Ativar servidor WebSocket</i> (porta <code>4455</code>).</li>
+         <li>Clique em <i>Mostrar informações de conexão</i>, copie a <b style="display:inline">senha</b> e cole no topo daqui.</li>
+         <li>Clique em <b style="display:inline">Conectar</b>. Cada cena vira um botão aqui.</li>`;
+    const phoneTip=hasBridge
+      ? `<li>No celular: deixe o celular no <b style="display:inline">mesmo Wi‑Fi do PC</b>. O app acha o PC sozinho
+         (ou toque em <b style="display:inline">Procurar PC</b>). Se o Windows perguntar, libere o programa no firewall.</li>`
+      : isPhone?`<li>No celular: deixe o celular no <b style="display:inline">mesmo Wi‑Fi do PC</b> e coloque o IP do PC no topo
+      (no PC, abra o Prompt de Comando e digite <code>ipconfig</code>: é o “Endereço IPv4”). Se o Windows perguntar, libere o programa no firewall.</li>`:'';
+    const scanBox=state.scanMsg?`<div class="setup" id="scanBox">${state.scanMsg}</div>`:'';
+    $('scenes').innerHTML=scanBox+`<div class="setup"><b>Conectar ao ${sl?'Streamlabs Desktop':se?'StreamElements (SE.Live)':'OBS Studio'}</b><ol>${steps}${phoneTip}</ol></div>`+
+      [1,2,3,4].map(n=>`<div class="key ghost"><small>Tecla ${n}</small><span class="ico">${I.scene}</span><span>Tela ${n}</span></div>`).join('');
+    return;
+  }
+  if(!state.scenes.length){ $('scenes').innerHTML='<div class="hint">Nenhuma cena no '+appName()+'. Crie uma cena e ela aparece aqui.</div>'; return; }
+  $('scenes').innerHTML=state.scenes.map((s,i)=>`<button class="key${s===state.current?' live':''}" data-scene="${esc(s)}">
+    <small>${i<9?'Tecla '+(i+1):''}</small><span class="ico">${I.scene}</span><span>${esc(s)}</span></button>`).join('');
+}
+function renderMic(){
+  const k=$('kMute'); k.className='key '+(state.muted?'mute':'on');
+  k.lastElementChild.textContent=state.muted?'Mic MUDO':'Mic ligado'; k.querySelector('.ico').innerHTML=state.muted?I.micOff:I.mic;
+  $('micState').innerHTML=state.muted?'<span class="bad">● Mudo</span>':'<span class="ok">● Ativo</span>';
+}
+function renderFilters(){
+  $('filters').innerHTML=FILTERS.map(F=>{
+    const ex=state.filters.find(f=>f.filterKind===F.kind);
+    const cls=!ex?'off':ex.filterEnabled?'on':'off';
+    const sub=!ex?'Não instalado — toque p/ criar':ex.filterEnabled?'Ligado':'Desligado';
+    return `<button class="key ${cls}" data-kind="${F.kind}"><small>${sub}</small><span class="ico">${I[F.ico]}</span><span>${F.label}</span></button>`;
+  }).join('');
+  const ns=state.filters.find(f=>f.filterKind==='noise_suppress_filter_v2'||f.filterKind==='noise_suppress_filter');
+  const k=$('kNoise'); k.className='key '+(ns&&ns.filterEnabled?'on':'off');
+  k.lastElementChild.textContent=ns&&ns.filterEnabled?'Anti-ruído ON':'Remover ruído';
+  const gate=state.filters.find(f=>f.filterKind==='noise_gate_filter');
+  if(gate&&gate.filterEnabled){ $('gateMark').style.display='block'; $('gateMark').style.left=dbPct(gate.filterSettings.close_threshold??-32)+'%'; }
+  else $('gateMark').style.display='none';
+}
+function renderOutputs(){
+  const s=$('kStream'),r=$('kRec');
+  s.className='key '+(state.streaming?'live':'off'); s.lastElementChild.textContent=state.streaming?'Encerrar live':'Iniciar live';
+  r.className='key '+(state.recording?'mute':'off'); r.lastElementChild.textContent=state.recording?'Parar gravação':'Gravar';
+}
+
+/* ================= Ações ================= */
+async function switchScene(name){ try{ await req('SetCurrentProgramScene',{sceneName:name}); log('Cena → '+name); }catch(e){ log('Cena: '+e.message,'bad'); } }
+async function toggleMute(){ if(!state.mic)return; try{ const r=await req('ToggleInputMute',{inputName:state.mic}); state.muted=r.inputMuted; renderMic(); }catch(e){ log(e.message,'bad'); } }
+async function toggleFilter(kind){
+  const F=FILTERS.find(f=>f.kind===kind); const ex=state.filters.find(f=>f.filterKind===kind);
+  try{
+    if(!ex){ await req('CreateSourceFilter',{sourceName:state.mic,filterName:F.name,filterKind:F.kind,filterSettings:F.settings}); log('Criado: '+F.label,'ok'); }
+    else{ await req('SetSourceFilterEnabled',{sourceName:state.mic,filterName:ex.filterName,filterEnabled:!ex.filterEnabled}); log(F.label+(ex.filterEnabled?' desligado':' ligado')); }
+    await loadMicDetails();
+  }catch(e){ log(F.label+': '+e.message,'bad'); }
+}
+async function applyKit(gateOverride){
+  if(!state.mic)return log('Escolha um microfone.','warn');
+  for(const F of FILTERS){
+    const ex=state.filters.find(f=>f.filterKind===F.kind);
+    const settings=F.kind==='noise_gate_filter'&&gateOverride?{...F.settings,...gateOverride}:F.settings;
+    try{
+      if(!ex) await req('CreateSourceFilter',{sourceName:state.mic,filterName:F.name,filterKind:F.kind,filterSettings:settings});
+      else{
+        if(!ex.filterEnabled) await req('SetSourceFilterEnabled',{sourceName:state.mic,filterName:ex.filterName,filterEnabled:true});
+        if(gateOverride&&F.kind==='noise_gate_filter') await req('SetSourceFilterSettings',{sourceName:state.mic,filterName:ex.filterName,filterSettings:gateOverride,overlay:true});
+      }
+      // garante que a fonte de ruído antiga (v1) não fique duplicada
+      if(F.kind==='noise_suppress_filter_v2'){ await loadMicDetails(); }
+    }catch(e){ log(F.label+': '+e.message,'bad'); }
+  }
+  await loadMicDetails(); log('Kit anti-ruído aplicado em "'+state.mic+'".','ok');
+}
+
+/* ================= Conferir microfone ================= */
+async function micCheck(){
+  if(!state.ok)return log('Conecte ao '+appName()+' primeiro.','warn');
+  if(!state.mic)return log('Nenhum microfone selecionado.','warn');
+  const rep=$('report'); rep.style.display='block';
+  if(state.mode==='sl'){
+    rep.innerHTML=`<b>Teste automático indisponível no Streamlabs</b>
+      <p class="hint" style="margin:6px 0 0">O Streamlabs não envia o nível do microfone para apps externos. Fale e olhe a barra do mixer do Streamlabs:
+      a voz deve ficar no amarelo, sem chegar ao vermelho. Mudo, ganho e o kit anti-ruído funcionam normalmente por aqui.</p>
+      <div class="row" style="margin-top:10px"><button class="pri" id="btnApplySug">Aplicar kit anti-ruído</button></div>`;
+    $('btnApplySug').onclick=()=>applyKit(); return;
+  } $('btnCheck').disabled=true;
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const phase=async(title,secs)=>{ state.test={samples:[]};
+    for(let s=secs;s>0;s--){ rep.innerHTML=`<b>${title}</b><div class="big" style="margin-top:6px">${s}</div>`; await wait(1000); }
+    const sm=state.test.samples; state.test=null; return sm; };
+  const wasMuted=state.muted; if(wasMuted){ await req('SetInputMute',{inputName:state.mic,inputMuted:false}); }
+  const silent=await phase('Fique em silêncio (medindo o ruído de fundo)…',4);
+  const voice=await phase('Agora fale normalmente, como na live…',5);
+  if(wasMuted){ await req('SetInputMute',{inputName:state.mic,inputMuted:true}); }
+  $('btnCheck').disabled=false;
+
+  const fin=a=>a.filter(isFinite);
+  const avg=a=>{a=fin(a);return a.length?a.reduce((x,y)=>x+y,0)/a.length:-100;};
+  const pct=(a,p)=>{a=fin(a).sort((x,y)=>x-y);return a.length?a[Math.floor((a.length-1)*p)]:-100;};
+  if(!silent.length&&!voice.length){ rep.innerHTML='<span class="bad">Nenhum sinal recebido do OBS. Confira se a fonte está ativa em alguma cena.</span>'; return; }
+  const noise=avg(silent.map(s=>s.rms)), noisePk=pct(silent.map(s=>s.pk),.95);
+  const vPk=pct(voice.map(s=>s.pk),.9), vMax=Math.max(...fin(voice.map(s=>s.pk)),-100), vRms=avg(voice.map(s=>s.rms));
+  const items=[]; let score=0;
+  if(vPk<-45){ items.push(['bad','Quase nenhum sinal de voz. Mic errado, mudo no Windows ou desconectado?']); }
+  else if(vPk<-24){ items.push(['warn',`Voz baixa (${vPk.toFixed(1)} dB). Aumente o ganho ~${Math.round(-12-vPk)} dB.`]); score++; }
+  else if(vMax>-1){ items.push(['bad',`Voz estourando (pico ${vMax.toFixed(1)} dB). Abaixe o ganho ou ligue o Limitador.`]); score++; }
+  else items.push(['ok',`Volume da voz bom (${vPk.toFixed(1)} dB).`]);
+  if(noise>-45){ items.push(['bad',`Ruído de fundo alto (${noise.toFixed(1)} dB). Ligue o kit anti-ruído.`]); score++; }
+  else if(noise>-58){ items.push(['warn',`Algum ruído de fundo (${noise.toFixed(1)} dB). Supressão + noise gate recomendados.`]); score++; }
+  else items.push(['ok',`Ruído de fundo baixo (${isFinite(noise)?noise.toFixed(1):'-∞'} dB).`]);
+  const snr=vRms-noise; if(vPk>-45) items.push([snr>30?'ok':snr>18?'warn':'bad',`Voz x ruído: ${snr.toFixed(0)} dB ${snr>30?'(ótimo)':snr>18?'(ok)':'(ruim)'}`]);
+  if(wasMuted) items.push(['warn','O microfone estava mudo no OBS — ele foi religado só durante o teste.']);
+
+  // sugestão de noise gate calculada a partir do teste
+  const close=Math.round(Math.min(Math.max(noisePk+4,-60),vPk-14));
+  const open=Math.round(Math.min(close+6,vPk-8));
+  const gate={close_threshold:close,open_threshold:Math.max(open,close+2)};
+  rep.innerHTML=`<b>Resultado do teste</b><ul style="padding-left:18px;margin:8px 0">${items.map(([c,t])=>`<li class="${c}">${t}</li>`).join('')}</ul>
+    <div class="hint">Noise gate sugerido: abre em ${gate.open_threshold} dB, fecha em ${gate.close_threshold} dB.</div>
+    <div class="row" style="margin-top:8px"><button class="pri" id="btnApplySug">Aplicar anti-ruído com esses ajustes</button>
+    ${vPk<-24&&vPk>-45?`<button id="btnGain">Aumentar ganho ${Math.round(-12-vPk)} dB</button>`:''}</div>`;
+  $('btnApplySug').onclick=()=>applyKit(gate);
+  if($('btnGain')) $('btnGain').onclick=async()=>{ const nv=Math.min(20,+$('vol').value+Math.round(-12-vPk));
+    await req('SetInputVolume',{inputName:state.mic,inputVolumeDb:nv}); $('vol').value=nv; $('volTxt').textContent=nv+' dB'; log('Ganho → '+nv+' dB','ok'); };
+  log('Teste do microfone concluído.');
+}
+
+/* ================= Ligações da interface ================= */
+$('btnConn').onclick=connect;
+$('auto').onchange=save;
+$('scenes').onclick=e=>{const b=e.target.closest('[data-scene]'); if(b)switchScene(b.dataset.scene);};
+$('filters').onclick=e=>{const b=e.target.closest('[data-kind]'); if(b)toggleFilter(b.dataset.kind);};
+$('kMute').onclick=toggleMute;
+$('kNoise').onclick=()=>{ const ns=state.filters.find(f=>f.filterKind==='noise_suppress_filter_v2'); ns?toggleFilter('noise_suppress_filter_v2'):applyKit(); };
+$('kStream').onclick=async()=>{ if(state.streaming&&!confirm('Encerrar a live?'))return; try{await req('ToggleStream');}catch(e){log(e.message,'bad');} };
+$('kRec').onclick=async()=>{ try{await req('ToggleRecord');}catch(e){log(e.message,'bad');} };
+$('btnCheck').onclick=micCheck;
+$('btnKit').onclick=()=>applyKit();
+$('btnRefresh').onclick=loadAll;
+$('mic').onchange=()=>{ state.mic=$('mic').value; save(); $('report').style.display='none'; loadMicDetails(); };
+$('vol').oninput=()=>{ $('volTxt').textContent=$('vol').value+' dB'; };
+$('vol').onchange=()=>req('SetInputVolume',{inputName:state.mic,inputVolumeDb:+$('vol').value}).catch(e=>log(e.message,'bad'));
+$('pass').onkeydown=e=>{ if(e.key==='Enter')connect(); };
+document.addEventListener('keydown',e=>{
+  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+  if(/^[1-9]$/.test(e.key)&&state.scenes[+e.key-1]) switchScene(state.scenes[+e.key-1]);
+  else if(e.key==='ArrowRight') stepScene(1);
+  else if(e.key==='ArrowLeft') stepScene(-1);
+  else if(e.key.toLowerCase()==='m') toggleMute();
+  else if(e.key.toLowerCase()==='n') $('kNoise').click();
+});
+function stepScene(d){
+  if(!state.ok||!state.scenes.length)return log('Conecte ao '+appName()+' primeiro.','warn');
+  const i=state.scenes.indexOf(state.current), n=state.scenes.length;
+  switchScene(state.scenes[((i<0?0:i)+d+n)%n]);
+}
+$('btnPrev').onclick=()=>stepScene(-1);
+$('btnNext').onclick=()=>stepScene(1);
+function syncTarget(){
+  const sl=isSL(), p=$('port');
+  if(sl&&p.value==='4455')p.value='59650'; if(!sl&&p.value==='59650')p.value='4455';
+  $('pass').placeholder=sl?'token da API do Streamlabs':'senha do WebSocket';
+}
+$('target').onchange=()=>{ syncTarget(); save(); if(state.ok&&state.mode!==(isSL()?'sl':'obs'))connect(); else if(!state.ok)renderScenes(); };
+syncTarget();
+
+/* ================= Achar o PC sozinho (só no app Android) =================
+   O app procura na rede Wi‑Fi um PC com a porta do OBS (4455) ou do Streamlabs (59650) aberta. */
+const PORT_APP={4455:'obs',59650:'sl'};
+function setScanMsg(html){ state.scanMsg=html; if(!state.ok)renderScenes(); }
+function findPC(auto){
+  if(!hasBridge||state.scanning)return;
+  state.scanning=true; clearTimeout(state.retry); $('btnFind').disabled=true;
+  setStatus('wait','Procurando o PC na rede…'); log('Procurando o PC com o OBS/Streamlabs na rede Wi‑Fi…');
+  setScanMsg('<b>Procurando o PC na rede Wi‑Fi…</b><div class="hint" id="scanPct">0%</div>');
+  try{ window.DeckBridge.scan('4455,59650'); }catch(e){ window.onPcScan(null); }
+}
+window.onPcScanProgress=(d,t)=>{ const el=$('scanPct'); if(el)el.textContent=Math.round(d/t*100)+'%'; };
+window.onPcScan=list=>{
+  state.scanning=false; $('btnFind').disabled=false;
+  if(list===null){ setStatus('off','Celular fora do Wi‑Fi');
+    setScanMsg('<b>O celular não está no Wi‑Fi.</b><div class="hint">Conecte no mesmo Wi‑Fi do PC e toque em Procurar PC.</div>'); return; }
+  // agrupa por PC: {ip, apps:['obs','sl']}
+  const pcs={}; list.forEach(f=>{ (pcs[f.ip]=pcs[f.ip]||[]).push(PORT_APP[f.port]); });
+  const ips=Object.keys(pcs);
+  if(!ips.length){ setStatus('off','PC não encontrado');
+    log('Nenhum PC com OBS ou Streamlabs encontrado na rede.','warn');
+    setScanMsg(`<b>Não achei o PC.</b><ol>
+      <li>O OBS (com o WebSocket ligado) ou o Streamlabs (com o Controle remoto ligado) está aberto?</li>
+      <li>O celular está no mesmo Wi‑Fi do PC?</li>
+      <li>O firewall do Windows pode estar bloqueando: libere o OBS/Streamlabs em “Redes privadas”.</li></ol>
+      <div class="row" style="margin-top:8px"><button class="pri" onclick="findPC()">Procurar de novo</button></div>`); return; }
+  if(ips.length===1) return usePC(ips[0],pcs[ips[0]]);
+  log(ips.length+' PCs encontrados. Escolha um.','ok'); setStatus('off','Escolha o PC');
+  setScanMsg('<b>Achei mais de um PC. Qual é o seu?</b><div class="row" style="margin-top:8px">'+
+    ips.map(ip=>`<button onclick='usePC(${JSON.stringify(ip)},${JSON.stringify(pcs[ip])})'>${esc(ip)} · ${pcs[ip].map(a=>a==='sl'?'Streamlabs':'OBS').join(' + ')}</button>`).join('')+'</div>');
+};
+function usePC(ip,apps){
+  $('host').value=ip;
+  // escolhe o programa que está aberto nesse PC (mantém a escolha se ela já bate)
+  const want=isSL()?'sl':'obs';
+  if(!apps.includes(want)){ $('target').value=apps.includes('sl')?'sl':'obs'; }
+  syncTarget(); save(); state.fails=0;
+  const name=isSL()?'Streamlabs':appName();
+  log(`PC encontrado: ${ip} (${name}).`,'ok'); setScanMsg('');
+  if(!$('pass').value.trim()){
+    setStatus('off',`PC achado: ${ip}. Falta a ${isSL()?'token':'senha'}`);
+    setScanMsg(`<b>Achei o seu PC: ${esc(ip)} (${name}).</b><div class="hint">Agora cole a ${isSL()?'Token da API do Streamlabs':'senha do WebSocket do OBS'} no topo e toque em Conectar.</div>`);
+    $('pass').focus(); return;
+  }
+  connect();
+}
+/* se o IP salvo parar de responder (o PC pode ter trocado de IP), procura de novo */
+function onConnFail(){
+  state.fails=(state.fails||0)+1;
+  if(hasBridge&&state.fails===2&&!state.scanning){ log('O PC não respondeu no IP salvo. Procurando de novo…','warn'); findPC(true); return true; }
+  return false;
+}
+if(hasBridge){ $('btnFind').style.display=''; $('btnFind').onclick=()=>findPC(); }
+
+/* ================= Atualização (só no app Android) =================
+   Ao abrir, o app lê o arquivo de versão no portfólio. Se houver versão nova, mostra a barra roxa;
+   "Atualizar" abre o APK no navegador e o Android pede para instalar por cima. */
+const UPDATE_URL='https://mayaraandradeportfolio.com.br/downloads/streamdeck-version.json';
+window.onUpdateInfo=text=>{
+  let info; try{ info=typeof text==='string'?JSON.parse(text):text; }catch(e){ return; }
+  if(!info||typeof info.versionCode!=='number'||typeof info.apk!=='string'||!info.apk.startsWith('https://'))return;
+  const mine=Number(window.DeckBridge&&window.DeckBridge.versionCode?window.DeckBridge.versionCode():0);
+  if(!(info.versionCode>mine))return;
+  $('updTitle').textContent='Nova versão '+(info.versionName||'')+' disponível';
+  $('updNotes').textContent=info.notes||'';
+  $('updBar').style.display='flex';
+  $('updGo').onclick=()=>{ window.DeckBridge.openUrl(info.apk); log('Baixando a versão '+(info.versionName||'nova')+'… Abra o arquivo e toque em Instalar.','ok'); };
+  $('updLater').onclick=()=>{ $('updBar').style.display='none'; }; // volta a avisar na próxima vez que abrir
+  log('Versão nova disponível: '+(info.versionName||info.versionCode),'ok');
+};
+if(hasBridge&&window.DeckBridge.checkUpdate){ try{ window.DeckBridge.checkUpdate(UPDATE_URL); }catch(e){} }
+
+renderScenes(); renderFilters(); renderOutputs();
+if($('auto').checked && saved.host) connect();
+else if(hasBridge && !saved.host) findPC(true);
+</script>
+</body>
+</html>
