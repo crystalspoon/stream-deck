@@ -25,7 +25,15 @@ Baixe o APK na [página de downloads](https://mayaraandradeportfolio.com.br/down
 
 ## Conectar
 
-**OBS Studio / StreamElements**
+**Pelo QR code (app Android 1.3 ou mais novo)**
+1. No PC, abra o QR code de conexão:
+   - OBS: `Ferramentas → Configurações do servidor WebSocket`, marque *Ativar servidor WebSocket* e clique em *Mostrar informações de conexão*.
+   - Streamlabs: `Configurações → Controle remoto`.
+2. No app, toque em **Ler QR code** e aponte a câmera. O IP, a porta e a senha entram sozinhos.
+
+O leitor é o do Google Play: o app não pede permissão de câmera.
+
+**OBS Studio / StreamElements (sem QR code)**
 1. No OBS: `Ferramentas → Configurações do servidor WebSocket`.
 2. Marque *Ativar servidor WebSocket* (porta `4455`).
 3. Clique em *Mostrar informações de conexão*, copie a senha e cole no topo do Stream Deck.
@@ -41,6 +49,14 @@ Se o Windows perguntar, libere o OBS ou o Streamlabs no firewall em *Redes priva
 ## Como funciona
 
 Um único arquivo HTML, sem dependências. Fala direto com o OBS pelo **obs-websocket v5** e com o Streamlabs pela **API de controle remoto** (JSON‑RPC). A senha fica salva só no navegador de quem usa (`localStorage`).
+
+O app Android (`android/`) abre esse mesmo `index.html` numa WebView e acrescenta o que a página sozinha não faz: procurar o PC na rede Wi‑Fi, ler o QR code e avisar quando tem versão nova (`window.DeckBridge`).
+
+## Gerar o APK
+
+O GitHub Actions gera o APK a cada envio para a `main` (em *Actions → Artifacts*). Ao criar uma tag `v*`, o APK entra na release dessa versão. A versão fica em `android/app/build.gradle` (`versionCode` e `versionName`).
+
+Para o APK instalar por cima das versões anteriores, ele precisa ser assinado sempre com a mesma chave. Ela fica nos secrets do repositório: `KEYSTORE_B64` (o arquivo `.p12` em base64) e `KEYSTORE_PASSWORD`.
 
 ---
 

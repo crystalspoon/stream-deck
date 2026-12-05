@@ -104,6 +104,7 @@
   </select>
   <input id="host" placeholder="host" value="localhost" style="width:120px" title="Endereço do OBS">
   <input id="port" placeholder="porta" value="4455" style="width:70px" title="Porta do WebSocket">
+  <button id="btnQr" style="display:none" title="Ler o QR code de conexão do OBS ou do Streamlabs">Ler QR code</button>
   <button id="btnFind" style="display:none" title="Procurar o PC com o OBS ou o Streamlabs na rede Wi‑Fi">Procurar PC</button>
   <input id="pass" type="password" placeholder="senha do WebSocket" style="width:170px">
   <button class="pri" id="btnConn">Conectar</button>
@@ -209,6 +210,7 @@ let saved={}; try{ saved=JSON.parse(localStorage.getItem(LS)||'{}'); }catch(e){}
 /* no celular o OBS/Streamlabs está em outro aparelho (o PC): pede o IP em vez de "localhost" */
 const isPhone=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 const hasBridge=!!window.DeckBridge; // só existe dentro do app Android
+const hasQr=hasBridge&&typeof window.DeckBridge.scanQr==='function'; // leitor de QR code: app 1.3 ou mais novo
 if(isPhone){ $('host').value=''; $('host').placeholder='IP do PC (ex.: 192.168.0.10)'; $('host').style.width='190px'; }
 if(saved.host)$('host').value=saved.host; if(saved.port)$('port').value=saved.port;
 if(saved.pass)$('pass').value=saved.pass; if(saved.auto===false)$('auto').checked=false;
@@ -450,6 +452,21 @@ function renderScenes(){
          <li>Marque <i>Ativar servidor WebSocket</i> (porta <code>4455</code>).</li>
          <li>Clique em <i>Mostrar informações de conexão</i>, copie a <b style="display:inline">senha</b> e cole no topo daqui.</li>
          <li>Clique em <b style="display:inline">Conectar</b>. Cada cena vira um botão aqui.</li>`;
+    if(hasQr){
+      const where=sl
+        ? `<li>No PC, abra o <b style="display:inline">Streamlabs Desktop</b> e vá em <code>Configurações → Controle remoto</code>.</li>
+           <li>Clique no QR code para mostrar o código.</li>`
+        : `<li>No PC, abra o OBS${se?' (com o SE.Live)':''} e vá em <code>Ferramentas → Configurações do servidor WebSocket</code>.</li>
+           <li>Marque <i>Ativar servidor WebSocket</i> e clique em <i>Mostrar informações de conexão</i>: aparece um QR code.</li>`;
+      const scanBox=state.scanMsg?`<div class="setup" id="scanBox">${state.scanMsg}</div>`:'';
+      $('scenes').innerHTML=scanBox+`<div class="setup"><b>Conectar ao ${sl?'Streamlabs Desktop':se?'StreamElements (SE.Live)':'OBS Studio'} com o QR code</b><ol>${where}
+        <li>Deixe o celular no <b style="display:inline">mesmo Wi‑Fi do PC</b>, toque no botão abaixo e aponte a câmera para o QR code.</li></ol>
+        <div class="row" style="margin-top:12px"><button class="pri" onclick="scanQr()">Ler QR code ${sl?'do Streamlabs':'do OBS'}</button>
+        <button onclick="findPC()">Procurar PC sem QR code</button></div>
+        <div class="hint" style="margin-top:8px">Se o Windows perguntar, libere o ${sl?'Streamlabs':'OBS'} no firewall em “Redes privadas”.</div></div>`+
+        [1,2,3,4].map(n=>`<div class="key ghost"><small>Tecla ${n}</small><span class="ico">${I.scene}</span><span>Tela ${n}</span></div>`).join('');
+      return;
+    }
     const phoneTip=hasBridge
       ? `<li>No celular: deixe o celular no <b style="display:inline">mesmo Wi‑Fi do PC</b>. O app acha o PC sozinho
          (ou toque em <b style="display:inline">Procurar PC</b>). Se o Windows perguntar, libere o programa no firewall.</li>`
@@ -651,7 +668,8 @@ function usePC(ip,apps){
   log(`PC encontrado: ${ip} (${name}).`,'ok'); setScanMsg('');
   if(!$('pass').value.trim()){
     setStatus('off',`PC achado: ${ip}. Falta a ${isSL()?'token':'senha'}`);
-    setScanMsg(`<b>Achei o seu PC: ${esc(ip)} (${name}).</b><div class="hint">Agora cole a ${isSL()?'Token da API do Streamlabs':'senha do WebSocket do OBS'} no topo e toque em Conectar.</div>`);
+    setScanMsg(`<b>Achei o seu PC: ${esc(ip)} (${name}).</b><div class="hint">${hasQr?'Agora leia o QR code de conexão, ou cole':'Agora cole'} a ${isSL()?'Token da API do Streamlabs':'senha do WebSocket do OBS'} no topo e toque em Conectar.</div>`+
+      (hasQr?`<div class="row" style="margin-top:8px"><button class="pri" onclick="scanQr()">Ler QR code</button></div>`:''));
     $('pass').focus(); return;
   }
   connect();
@@ -663,6 +681,49 @@ function onConnFail(){
   return false;
 }
 if(hasBridge){ $('btnFind').style.display=''; $('btnFind').onclick=()=>findPC(); }
+
+/* ================= QR code de conexão (só no app Android 1.3+) =================
+   OBS:        obsws://IP:PORTA/SENHA   (Ferramentas → Configurações do servidor WebSocket → Mostrar informações de conexão)
+   Streamlabs: traz os endereços do PC, a porta e o token (Configurações → Controle remoto) */
+function parseConnQr(text){
+  text=String(text||'').trim();
+  const obs=/^obsws:\/\/([^:/?#\s]+)(?::(\d+))?(?:\/(.*))?$/i.exec(text);
+  if(obs) return {app:'obs',hosts:[obs[1]],port:obs[2]||'4455',pass:obs[3]||''};
+  let t=text;
+  for(let i=0;i<3;i++){ try{ const d=decodeURIComponent(t); if(d===t)break; t=d; }catch(e){ break; } }
+  let o=null;
+  try{ o=JSON.parse(t); }catch(e){ const j=t.match(/\{[\s\S]*\}/); if(j){ try{ o=JSON.parse(j[0]); }catch(_){} } }
+  const get=k=>{ if(o&&typeof o==='object'&&o[k]!=null)return o[k]; const r=new RegExp('(?:^|[?&#=\\s])'+k+'=([^&#\\s]*)','i').exec(t); return r?r[1]:null; };
+  const token=get('token'), addr=get('addresses')||get('address')||get('ip')||get('host'), port=get('port');
+  if(!token||!addr) return null;
+  const hosts=(Array.isArray(addr)?addr:String(addr).split(/[,;\s]+/)).map(String).filter(Boolean);
+  // prefere o IP de rede de casa (192.168.x.x) quando o PC tem mais de um
+  const rank=ip=>/^192\.168\./.test(ip)?0:/^10\./.test(ip)?1:/^172\.(1[6-9]|2\d|3[01])\./.test(ip)?2:3;
+  hosts.sort((a,b)=>rank(a)-rank(b));
+  return hosts.length?{app:'sl',hosts,port:String(port||'59650'),pass:String(token)}:null;
+}
+function scanQr(){
+  if(!hasQr)return;
+  try{ window.DeckBridge.scanQr(); }catch(e){ log('Não deu para abrir a câmera: '+e.message,'bad'); }
+}
+window.onQrScan=(text,err)=>{
+  if(text==null){ if(err&&err!=='cancel') log('Não deu para ler o QR code: '+err,'bad'); return; }
+  const c=parseConnQr(text);
+  if(!c){
+    log('Esse QR code não é de conexão do OBS nem do Streamlabs.','warn');
+    setScanMsg(`<b>Esse QR code não é o de conexão.</b><div class="hint">No OBS: <code>Ferramentas → Configurações do servidor WebSocket → Mostrar informações de conexão</code>.
+      No Streamlabs: <code>Configurações → Controle remoto</code>.</div>`);
+    return;
+  }
+  // SE.Live roda dentro do OBS: se já estava escolhido, continua
+  $('target').value=c.app==='sl'?'sl':($('target').value==='se'?'se':'obs');
+  syncTarget();
+  $('host').value=c.hosts[0]; $('port').value=c.port; $('pass').value=c.pass;
+  state.fails=0; save(); setScanMsg('');
+  log(`QR code lido: ${c.hosts[0]}:${c.port} (${appName()}).`,'ok');
+  connect();
+};
+if(hasQr){ $('btnQr').style.display=''; $('btnQr').onclick=scanQr; }
 
 /* ================= Atualização (só no app Android) =================
    Ao abrir, o app lê o arquivo de versão no portfólio. Se houver versão nova, mostra a barra roxa;

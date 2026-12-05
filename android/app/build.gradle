@@ -1,0 +1,65 @@
+plugins {
+    id 'com.android.application'
+}
+
+// A chave de assinatura vem do GitHub Actions (secrets KEYSTORE_B64 e KEYSTORE_PASSWORD).
+// Sem ela, o APK sai com a chave de teste do Android e não instala por cima das outras versões.
+def keystorePath = System.getenv('DECK_KEYSTORE')
+def keystorePassword = System.getenv('DECK_KEYSTORE_PASSWORD')
+
+android {
+    namespace 'br.com.mayaraandrade.streamdeck'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'br.com.mayaraandrade.streamdeck'
+        minSdk 26
+        targetSdk 34
+        versionCode 4
+        versionName "1.3"
+    }
+
+    signingConfigs {
+        if (keystorePath) {
+            deck {
+                storeFile file(keystorePath)
+                storeType 'pkcs12'
+                storePassword keystorePassword
+                keyAlias 'streamdeck'
+                keyPassword keystorePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig keystorePath ? signingConfigs.deck : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // a página do app é o index.html da raiz do repositório (o mesmo da versão de computador)
+    sourceSets {
+        main {
+            assets.srcDirs += layout.buildDirectory.dir('generated/web')
+        }
+    }
+}
+
+def copyWeb = tasks.register('copyWeb', Copy) {
+    from rootProject.file('../index.html')
+    into layout.buildDirectory.dir('generated/web')
+}
+tasks.named('preBuild') { dependsOn copyWeb }
+
+dependencies {
+    // leitor de QR code do Google Play: abre a câmera sem o app pedir permissão
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+}
