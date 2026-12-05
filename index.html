@@ -148,6 +148,11 @@
       <select id="mic" style="flex:1;min-width:0"></select>
       <button id="btnRefresh" title="Recarregar lista">↻</button>
     </div>
+    <div class="row" id="devRow" style="margin-top:10px;display:none">
+      <label class="inline" style="flex:1;min-width:0">Dispositivo
+        <select id="micDev" style="flex:1;min-width:0" title="Qual microfone de verdade essa fonte usa"></select>
+      </label>
+    </div>
 
     <div style="margin-top:22px" class="row">
       <div class="big" id="db">-∞ dB</div>
@@ -379,6 +384,21 @@ async function slReq(type,d){
     case 'CreateSourceFilter': await slCall('SourceFiltersService','add',src(d.sourceName).sourceId,d.filterKind,d.filterName,d.filterSettings); return {};
     case 'SetSourceFilterEnabled': await slCall('SourceFiltersService','setVisibility',src(d.sourceName).sourceId,d.filterName,d.filterEnabled); return {};
     case 'SetSourceFilterSettings': await slCall('SourceFiltersService','setSettings',src(d.sourceName).sourceId,d.filterName,d.filterSettings); return {};
+    case 'GetInputDevices':{
+      const s=src(d.inputName); let res=`Source["${s.sourceId}"]`;
+      try{ const m=await slCall('SourcesService','getSource',s.sourceId); if(m&&m.resourceId)res=m.resourceId; }catch(e){}
+      const form=await slCall(res,'getPropertiesFormData')||[];
+      const p=form.find(f=>f.name==='device_id')||form.find(f=>/device/i.test(f.name||'')&&Array.isArray(f.options));
+      if(!p||!Array.isArray(p.options)) return {prop:'',items:[]};
+      return {prop:p.name,value:p.value,items:p.options.map(o=>({name:String(o.description!=null?o.description:o.value),value:o.value}))};
+    }
+    case 'SetInputDevice':{
+      const s=src(d.inputName); let res=`Source["${s.sourceId}"]`;
+      try{ const m=await slCall('SourcesService','getSource',s.sourceId); if(m&&m.resourceId)res=m.resourceId; }catch(e){}
+      const form=await slCall(res,'getPropertiesFormData')||[];
+      const p=form.find(f=>f.name===d.prop); if(!p) throw new Error('essa fonte não tem dispositivo');
+      p.value=d.value; await slCall(res,'setPropertiesFormData',form); return {};
+    }
     case 'GetStreamStatus': return {outputActive:(await slCall('StreamingService','getModel')).streamingStatus!=='offline'};
     case 'GetRecordStatus': return {outputActive:(await slCall('StreamingService','getModel')).recordingStatus!=='offline'};
     case 'ToggleStream': await slCall('StreamingService','toggleStreaming'); return {};
@@ -397,7 +417,7 @@ function req(type,data={}){
 }
 function setStatus(kind,txt){ $('dot').className='dot'+(kind==='on'?' on':kind==='wait'?' wait':''); $('status').textContent=txt;
   $('btnConn').textContent=kind==='on'?'Reconectar':'Conectar';
-  $('btnPhone').style.display=!isPhone&&kind==='on'?'':'none'; if(kind!=='on') closePhoneDlg(); }
+  $('btnPhone').style.display=!isPhone&&kind==='on'?'':'none'; if(kind!=='on'){ closePhoneDlg(); $('devRow').style.display='none'; } }
 
 /* ================= Carregar dados ================= */
 async function loadAll(){
@@ -415,7 +435,7 @@ async function loadMics(){
   const list=audio.length?audio:r.inputs;
   $('mic').innerHTML=list.map(i=>`<option value="${esc(i.inputName)}">${esc(i.inputName)}${(i.inputKind||'').includes('output')?' (áudio do PC)':''}</option>`).join('');
   if(!list.find(i=>i.inputName===state.mic)) state.mic=special.mic1||(audio.find(i=>(i.inputKind||'').includes('input'))||list[0]||{}).inputName||'';
-  $('mic').value=state.mic; save(); await loadMicDetails();
+  $('mic').value=state.mic; save(); await loadMicDetails(); loadDevices();
 }
 async function loadMicDetails(){
   if(!state.mic){ $('micState').textContent='Nenhuma fonte de áudio encontrada'; return; }
@@ -425,6 +445,39 @@ async function loadMicDetails(){
     $('vol').value=Math.max(-30,Math.min(20,Math.round(v.inputVolumeDb*2)/2)); $('volTxt').textContent=$('vol').value+' dB';
     renderMic(); renderFilters();
   }catch(e){ log('Microfone: '+e.message,'bad'); }
+}
+/* ---- Dispositivo (qual microfone de verdade a fonte usa) ---- */
+async function getDevices(name){
+  if(state.mode==='sl') return req('GetInputDevices',{inputName:name});
+  let cur={}; try{ cur=(await req('GetInputSettings',{inputName:name})).inputSettings||{}; }catch(e){}
+  for(const prop of ['device_id','audio_device_id']){
+    try{
+      const r=await req('GetInputPropertiesListPropertyItems',{inputName:name,propertyName:prop});
+      const items=(r.propertyItems||[]).filter(i=>i.itemEnabled!==false).map(i=>({name:i.itemName,value:i.itemValue}));
+      if(items.length) return {prop,value:cur[prop]!=null?cur[prop]:(prop==='device_id'?'default':items[0].value),items};
+    }catch(e){}
+  }
+  return {prop:'',items:[]};
+}
+async function loadDevices(){
+  const name=state.mic; state.dev=null;
+  if(!name||!state.ok){ $('devRow').style.display='none'; return; }
+  let r; try{ r=await getDevices(name); }catch(e){ r={items:[]}; }
+  if(name!==state.mic) return;
+  if(!r.prop||!r.items.length){ $('devRow').style.display='none'; return; }
+  state.dev=r;
+  const items=r.items.slice(); if(!items.some(i=>i.value===r.value)) items.unshift({name:'(desconectado) '+r.value,value:r.value});
+  $('micDev').innerHTML=items.map((i,n)=>`<option value="${n}">${esc(i.name)}</option>`).join('');
+  $('micDev').value=String(items.findIndex(i=>i.value===r.value)); state.dev.list=items;
+  $('devRow').style.display='';
+}
+async function setDevice(){
+  const d=state.dev; if(!d)return; const it=d.list[+$('micDev').value]; if(!it)return;
+  try{
+    if(state.mode==='sl') await req('SetInputDevice',{inputName:state.mic,prop:d.prop,value:it.value});
+    else await req('SetInputSettings',{inputName:state.mic,inputSettings:{[d.prop]:it.value},overlay:true});
+    d.value=it.value; log('Microfone → '+it.name,'ok');
+  }catch(e){ log('Dispositivo: '+e.message,'bad'); loadDevices(); }
 }
 async function loadOutputs(){
   try{ state.streaming=(await req('GetStreamStatus')).outputActive; }catch(e){}
@@ -438,6 +491,7 @@ function onEvent(type,d){
     case 'CurrentProgramSceneChanged': state.current=d.sceneName; renderScenes(); break;
     case 'SceneListChanged': case 'SceneCreated': case 'SceneRemoved': case 'SceneNameChanged': loadScenes().catch(()=>{}); break;
     case 'InputCreated': case 'InputRemoved': case 'InputNameChanged': loadMics().catch(()=>{}); break;
+    case 'InputSettingsChanged': if(d.inputName===state.mic&&state.dev&&d.inputSettings&&d.inputSettings[state.dev.prop]!==state.dev.value) loadDevices(); break;
     case 'InputMuteStateChanged': if(d.inputName===state.mic){state.muted=d.inputMuted;renderMic();} break;
     case 'InputVolumeChanged': if(d.inputName===state.mic){$('vol').value=Math.round(d.inputVolumeDb*2)/2;$('volTxt').textContent=$('vol').value+' dB';} break;
     case 'SourceFilterEnableStateChanged': case 'SourceFilterCreated': case 'SourceFilterRemoved': case 'SourceFilterSettingsChanged': case 'SourceFilterNameChanged':
@@ -755,7 +809,8 @@ $('kRec').onclick=async()=>{ try{await req('ToggleRecord');}catch(e){log(e.messa
 $('btnCheck').onclick=micCheck;
 $('btnKit').onclick=()=>applyKit();
 $('btnRefresh').onclick=loadAll;
-$('mic').onchange=()=>{ state.mic=$('mic').value; save(); $('report').style.display='none'; loadMicDetails(); };
+$('mic').onchange=()=>{ state.mic=$('mic').value; save(); $('report').style.display='none'; loadMicDetails(); loadDevices(); };
+$('micDev').onchange=setDevice;
 $('vol').oninput=()=>{ $('volTxt').textContent=$('vol').value+' dB'; };
 $('vol').onchange=()=>req('SetInputVolume',{inputName:state.mic,inputVolumeDb:+$('vol').value}).catch(e=>log(e.message,'bad'));
 $('pass').onkeydown=e=>{ if(e.key==='Enter')connect(); };
