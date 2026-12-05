@@ -28,9 +28,11 @@ Baixe o APK na [página de downloads](https://mayaraandradeportfolio.com.br/down
 **Pelo QR code da tela do PC (app Android 1.3 ou mais novo)**
 1. No PC, abra o Stream Deck (navegador ou dock do OBS) e conecte ao OBS ou ao Streamlabs.
 2. Clique em **Conectar celular**: aparece um QR code.
-3. No app, toque em **Ler QR code** e aponte para a tela. Se o PC não souber o próprio IP, o app procura o PC na rede sozinho.
+3. No app, toque em **Ler QR code** e aponte para a tela. O celular conecta direto no WebSocket do OBS.
 
-O QR code leva a senha: não deixe ele aparecer na live. Quem ler com a câmera comum, sem o app, cai na página de download.
+No OBS, o QR code usa o mesmo formato do WebSocket do próprio OBS (`obsws://IP:PORTA/SENHA`). Quando o PC não sabe o próprio IP, ou no Streamlabs, o QR é um link do Stream Deck: o app procura o PC na rede sozinho, e quem ler com a câmera comum, sem o app, cai na página de download.
+
+O QR code leva a senha: não deixe ele aparecer na live.
 
 **Pelo QR code do OBS ou do Streamlabs**
 1. No PC, abra o QR code de conexão:

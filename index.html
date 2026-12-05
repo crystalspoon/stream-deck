@@ -712,13 +712,19 @@ function guessLanIp(){
   });
 }
 function phoneQrText(){
-  const p=new URLSearchParams({app:$('target').value,host:$('lanIp').value.trim(),port:$('port').value.trim()||(isSL()?'59650':'4455'),pass:$('pass').value});
+  const ip=$('lanIp').value.trim(), port=$('port').value.trim()||(isSL()?'59650':'4455'), pass=$('pass').value;
+  // OBS com IP conhecido: o mesmo formato do QR do próprio WebSocket do OBS (obsws://IP:PORTA/SENHA),
+  // que outros apps de controle do OBS também leem
+  if(!isSL()&&ip) return `obsws://${ip}:${port}`+(pass?'/'+pass:'');
+  // Streamlabs, ou PC sem IP conhecido: link do Stream Deck (o app procura o PC na rede)
+  const p=new URLSearchParams({app:$('target').value,host:ip,port,pass});
   return DOWNLOADS+'#streamdeck:'+p.toString();
 }
 function renderPhoneQr(){
   const ip=$('lanIp').value.trim();
   $('lanIpHint').textContent=!ip?'Sem IP, o app procura este PC na rede sozinho (leva alguns segundos).'
-    :isPrivateIp(ip)?'O celular vai conectar direto neste IP.':'Confira o IP: deve ser algo como 192.168.0.10 (no PC, ipconfig → Endereço IPv4).';
+    :!isPrivateIp(ip)?'Confira o IP: deve ser algo como 192.168.0.10 (no PC, ipconfig → Endereço IPv4).'
+    :isSL()?'O celular vai conectar direto neste IP.':'QR code no formato do WebSocket do OBS: o celular conecta direto no OBS.';
   $('phoneApp').textContent=isSL()?'Streamlabs':'OBS';
   try{ QR.draw($('phoneQr'),phoneQrText()); }catch(e){ log('QR code: '+e.message,'bad'); }
 }
